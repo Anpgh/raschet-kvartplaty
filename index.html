@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#263b35"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest">
+<title>Расчет квартплаты</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f2;color:#20332b;font:16px -apple-system,BlinkMacSystemFont,sans-serif}
+header{background:#263b35;color:#fff;padding:22px 18px}h1{font-size:23px;margin:0}header p{margin:5px 0 0;color:#d4e0d9;font-size:13px}
+main{max-width:720px;margin:auto;padding:14px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card,.panel{background:#fff;border:1px solid #dce5df;border-radius:15px;padding:15px;margin:10px 0}
+.home{text-align:left;color:#20332b;font-size:17px;font-weight:650;min-height:100px}.home small{display:block;color:#718078;font-size:12px;font-weight:400;margin-top:8px}
+button{border:0;border-radius:11px;background:#315b4b;color:#fff;padding:12px 14px;font-weight:600;font-size:14px}.light{background:#e8efeb;color:#315b4b}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.line{padding:12px 0;border-top:1px solid #e4eae6}.line:first-child{border:0}
+.head{display:flex;justify-content:space-between;gap:8px;font-weight:650;margin-bottom:8px}.muted{color:#718078;font-size:12px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}.field label{display:block;color:#718078;font-size:12px;margin:0 0 4px}.field input{width:100%;padding:10px;border:1px solid #dce5df;border-radius:9px;font-size:16px}
+.result{display:flex;justify-content:space-between;padding:7px 0;font-size:14px}.total{font-weight:750;font-size:18px;border-top:1px solid #dce5df;padding-top:12px}
+.history{border-top:1px solid #e4eae6;padding:10px 0}.hidden{display:none!important}.foot{text-align:center;color:#718078;font-size:12px;padding:12px}
+</style></head><body>
+<header><h1>Расчет квартплаты</h1><p>Четыре объекта · показания · начисления · история</p></header>
+<main><section id="home"><h2>Выберите объект</h2><div class="grid" id="cards"></div><p class="foot">Данные хранятся на этом устройстве. Периодически создавайте резервную копию.</p></section>
+<section id="view" class="hidden"><div class="actions"><button class="light" id="back">← Объекты</button><h2 id="title" style="font-size:19px;margin:8px 0"></h2></div>
+<div class="panel"><div class="field"><label>Расчётный месяц</label><input id="month"></div></div>
+<div class="panel"><h3>Счётчики и тарифы</h3><div id="meters"></div><div class="fields">
+<div class="field"><label>Водоотведение, руб./м³</label><input id="drain" type="number" step=".01"></div>
+<div class="field"><label>Интернет, руб./мес.</label><input id="internet" type="number"></div></div></div>
+<div class="panel"><h3>Расчёт</h3><div id="results"></div><div class="actions">
+<button id="share">Поделиться</button><button class="light" id="save">Сохранить месяц</button><button class="light" id="next">Следующий месяц →</button></div></div>
+<div class="panel"><h3>История</h3><div id="history"></div><div class="actions">
+<button class="light" id="backup">Экспорт резервной копии</button><button class="light" id="restore">Импорт копии</button><input id="file" type="file" accept="application/json" hidden></div></div>
+</section></main>
+<script src="data.js"></script><script>
+const $=id=>document.getElementById(id), rub=n=>Math.round(n).toLocaleString('ru-RU'), fmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:3});
+let db=JSON.parse(localStorage.getItem('rent-pwa-v1')||'null')||structuredClone(INITIAL_DATA), current=null, calc=null;
+function persist(){localStorage.setItem('rent-pwa-v1',JSON.stringify(db))}
+function renderHome(){$('cards').innerHTML='';Object.keys(db).forEach(k=>{let b=document.createElement('button');b.className='card home';b.innerHTML=db[k].title+'<small>Открыть объект</small>';b.onclick=()=>openObject(k);$('cards').append(b)})}
+function openObject(k){current=k;let o=db[k];$('home').classList.add('hidden');$('view').classList.remove('hidden');$('title').textContent=o.title;$('month').value=o.month;$('drain').value=o.drainTariff;$('internet').value=o.internet;renderMeters();calculate()}
+function renderMeters(){let o=db[current];$('meters').innerHTML=o.meters.map((m,i)=>`<div class="line"><div class="head"><span>${m.name}</span><span class="muted">№ ${m.number}</span></div><div class="fields">
+<div class="field"><label>Начальное показание</label><input type="number" step=".001" data-i="${i}" data-k="start" value="${m.start}"></div>
+<div class="field"><label>Конечное показание</label><input type="number" step=".001" data-i="${i}" data-k="end" value="${m.end}"></div>
+<div class="field"><label>Тариф, руб./${m.unit}</label><input type="number" step=".01" data-i="${i}" data-k="tariff" value="${m.tariff}"></div></div></div>`).join('');
+$('meters').querySelectorAll('input').forEach(x=>x.oninput=()=>{o.meters[+x.dataset.i][x.dataset.k]=Number(x.value);calculate()})}
+function sync(){let o=db[current];o.month=$('month').value;o.drainTariff=Number($('drain').value);o.internet=Number($('internet').value)}
+function calculate(){if(!current)return;sync();let o=db[current],v=o.meters.map(m=>({name:m.name,usage:m.end-m.start,amount:Math.round((m.end-m.start)*m.tariff)})),du=v[1].usage+v[2].usage,da=Math.round(du*o.drainTariff),sub=v.reduce((s,x)=>s+x.amount,0)+da,total=sub+o.internet;
+calc={month:o.month,v,du,da,sub,internet:o.internet,total};
+$('results').innerHTML=v.map(x=>`<div class="result"><span>${x.name}: ${fmt(x.usage)}</span><b>${rub(x.amount)} ₽</b></div>`).join('')+
+`<div class="result"><span>Водоотведение: ${fmt(du)} м³</span><b>${rub(da)} ₽</b></div><div class="result"><span>Счётчики всего</span><b>${rub(sub)} ₽</b></div><div class="result"><span>Интернет</span><b>${rub(o.internet)} ₽</b></div><div class="result total"><span>Итого</span><span>${rub(total)} ₽</span></div>`;renderHistory()}
+['month','drain','internet'].forEach(k=>$(k).oninput=calculate);
+function report(){let c=calc;return `${db[current].title}\\n${c.month}\\n\\n${c.v.map(x=>`${x.name}: ${fmt(x.usage)} — ${rub(x.amount)} руб.`).join('\\n')}\\nВодоотведение: ${fmt(c.du)} м³ — ${rub(c.da)} руб.\\nСчётчики: ${rub(c.sub)} руб.\\nИнтернет: ${rub(c.internet)} руб.\\nИТОГО: ${rub(c.total)} руб.`}
+$('share').onclick=async()=>{let t=report();if(navigator.share){try{await navigator.share({title:db[current].title,text:t})}catch(e){}}else{try{await navigator.clipboard.writeText(t);alert('Текст скопирован')}catch(e){alert(t)}}};
+$('save').onclick=()=>{sync();let o=db[current],entry={...calc,meters:structuredClone(o.meters)},i=o.history.findIndex(x=>x.month===o.month);if(i<0)o.history.unshift(entry);else o.history[i]=entry;persist();renderHistory();alert('Месяц сохранён')};
+function renderHistory(){let h=db[current].history||[];$('history').innerHTML=h.length?h.map((x,i)=>`<div class="history"><b>${x.month}</b><div class="muted">Итого ${rub(x.total)} ₽</div><button class="light" data-h="${i}">Загрузить показания</button></div>`).join(''):'<p class="muted">История пока пуста</p>';$('history').querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{let x=h[+b.dataset.h];db[current].month=x.month;db[current].meters=structuredClone(x.meters);persist();openObject(current)})}
+$('next').onclick=()=>{sync();let o=db[current],months=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'],p=o.month.split(' '),i=months.indexOf(p[0]);o.meters.forEach(m=>m.start=m.end);if(i>=0)o.month=months[(i+1)%12]+' '+(Number(p[1])+(i===11?1:0));persist();openObject(current)};
+$('backup').onclick=()=>{let a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.href=u;a.download='raschet-kvartplaty-backup.json';a.click();URL.revokeObjectURL(u)};
+$('restore').onclick=()=>$('file').click();$('file').onchange=async e=>{try{let x=JSON.parse(await e.target.files[0].text());if(Object.keys(x).length!==4)throw Error();db=x;persist();openObject(current);alert('Копия восстановлена')}catch(e){alert('Не удалось импортировать копию')}};
+$('back').onclick=()=>{persist();$('view').classList.add('hidden');$('home').classList.remove('hidden');current=null;renderHome()};renderHome();
+</script><script>if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('./sw.js'));</script></body></html>
