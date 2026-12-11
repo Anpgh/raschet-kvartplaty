@@ -25,6 +25,7 @@ button{border:0;border-radius:11px;background:#315b4b;color:#fff;padding:12px 14
 <div class="field"><label>Интернет, руб./мес.</label><input id="internet" type="number"></div></div></div>
 <div class="panel"><h3>Расчёт</h3><div id="results"></div><div class="actions">
 <button id="share">Поделиться</button><button class="light" id="save">Сохранить месяц</button><button class="light" id="next">Следующий месяц →</button></div></div>
+  <button id="jpeg">Сформировать JPEG-отчёт</button>
 <div class="panel"><h3>История</h3><div id="history"></div><div class="actions">
 <button class="light" id="backup">Экспорт резервной копии</button><button class="light" id="restore">Импорт копии</button><input id="file" type="file" accept="application/json" hidden></div></div>
 </section></main>
@@ -47,6 +48,90 @@ $('results').innerHTML=v.map(x=>`<div class="result"><span>${x.name}: ${fmt(x.us
 ['month','drain','internet'].forEach(k=>$(k).oninput=calculate);
 function report(){let c=calc;return `${db[current].title}\\n${c.month}\\n\\n${c.v.map(x=>`${x.name}: ${fmt(x.usage)} — ${rub(x.amount)} руб.`).join('\\n')}\\nВодоотведение: ${fmt(c.du)} м³ — ${rub(c.da)} руб.\\nСчётчики: ${rub(c.sub)} руб.\\nИнтернет: ${rub(c.internet)} руб.\\nИТОГО: ${rub(c.total)} руб.`}
 $('share').onclick=async()=>{let t=report();if(navigator.share){try{await navigator.share({title:db[current].title,text:t})}catch(e){}}else{try{await navigator.clipboard.writeText(t);alert('Текст скопирован')}catch(e){alert(t)}}};
+$('jpeg').onclick=async()=>{
+  sync();
+  calculate();
+  let o=db[current],c=calc;
+  let canvas=document.createElement('canvas');
+  canvas.width=1200;
+  canvas.height=900+o.meters.length*230;
+  let ctx=canvas.getContext('2d');
+  ctx.fillStyle='#f7f4ef';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#60452f';
+  ctx.fillRect(0,0,canvas.width,18);
+  let y=90;
+  ctx.fillStyle='#493827';
+  ctx.font='bold 48px Arial';
+  ctx.fillText('РАСЧЁТ КВАРТПЛАТЫ',65,y);
+  y+=65;
+  ctx.font='32px Arial';
+  ctx.fillText(o.title,65,y);
+  y+=48;
+  ctx.fillStyle='#786653';
+  ctx.font='28px Arial';
+  ctx.fillText('Расчётный месяц: '+c.month,65,y);
+  y+=55;
+  ctx.fillStyle='#60452f';
+  ctx.fillRect(65,y,1070,3);
+  y+=45;
+  for(let i=0;i<o.meters.length;i++){
+    let m=o.meters[i],v=c.v[i];
+    ctx.fillStyle='#493827';
+    ctx.font='bold 32px Arial';
+    ctx.fillText(m.name,65,y);
+    y+=42;
+    ctx.fillStyle='#786653';
+    ctx.font='25px Arial';
+    ctx.fillText('Номер счётчика: '+m.number,65,y);
+    y+=38;
+    ctx.fillText('Начальное показание: '+fmt(m.start)+' '+m.unit,65,y);
+    y+=36;
+    ctx.fillText('Конечное показание: '+fmt(m.end)+' '+m.unit,65,y);
+    y+=36;
+    ctx.fillText('Расход: '+fmt(v.usage)+' '+m.unit+'   Тариф: '+fmt(m.tariff)+' руб.',65,y);
+    y+=36;
+    ctx.fillStyle='#493827';
+    ctx.font='bold 28px Arial';
+    ctx.fillText('Начислено: '+rub(v.amount)+' руб.',65,y);
+    y+=38;
+    ctx.fillStyle='#c9b9a5';
+    ctx.fillRect(65,y,1070,2);
+    y+=32;
+  }
+  ctx.fillStyle='#493827';
+  ctx.font='28px Arial';
+  ctx.fillText('Водоотведение: '+fmt(c.du)+' м³ × '+fmt(o.drainTariff)+' руб. = '+rub(c.da)+' руб.',65,y);
+  y+=55;
+  ctx.fillText('Интернет: '+rub(c.internet)+' руб.',65,y);
+  y+=65;
+  ctx.fillStyle='#60452f';
+  ctx.fillRect(65,y,1070,4);
+  y+=65;
+  ctx.font='bold 42px Arial';
+  ctx.fillText('ИТОГО: '+rub(c.total)+' руб.',65,y);
+  y+=65;
+  ctx.fillStyle='#786653';
+  ctx.font='22px Arial';
+  ctx.fillText('Отчёт сформирован приложением «Расчёт квартплаты»',65,y);
+  canvas.toBlob(async blob=>{
+    if(!blob){alert('Не удалось создать изображение');return}
+    let file=new File([blob],'raschet-kvartplaty.jpg',{type:'image/jpeg'});
+    try{
+      if(navigator.canShare&&navigator.canShare({files:[file]})){
+        await navigator.share({files:[file],title:'Расчёт квартплаты'});
+      }else{
+        let url=URL.createObjectURL(blob);
+        let a=document.createElement('a');
+        a.href=url;
+        a.download='raschet-kvartplaty.jpg';
+        a.click();
+        setTimeout(()=>URL.revokeObjectURL(url),30000);
+        alert('JPEG-отчёт подготовлен');
+      }
+    }catch(e){}
+  },'image/jpeg',0.92);
+};
 $('save').onclick=()=>{sync();let o=db[current],entry={...calc,meters:structuredClone(o.meters)},i=o.history.findIndex(x=>x.month===o.month);if(i<0)o.history.unshift(entry);else o.history[i]=entry;persist();renderHistory();alert('Месяц сохранён')};
 function renderHistory(){let h=db[current].history||[];$('history').innerHTML=h.length?h.map((x,i)=>`<div class="history"><b>${x.month}</b><div class="muted">Итого ${rub(x.total)} ₽</div><button class="light" data-h="${i}">Загрузить показания</button></div>`).join(''):'<p class="muted">История пока пуста</p>';$('history').querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{let x=h[+b.dataset.h];db[current].month=x.month;db[current].meters=structuredClone(x.meters);persist();openObject(current)})}
 $('next').onclick=()=>{
