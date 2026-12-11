@@ -49,7 +49,18 @@ function report(){let c=calc;return `${db[current].title}\\n${c.month}\\n\\n${c.
 $('share').onclick=async()=>{let t=report();if(navigator.share){try{await navigator.share({title:db[current].title,text:t})}catch(e){}}else{try{await navigator.clipboard.writeText(t);alert('Текст скопирован')}catch(e){alert(t)}}};
 $('save').onclick=()=>{sync();let o=db[current],entry={...calc,meters:structuredClone(o.meters)},i=o.history.findIndex(x=>x.month===o.month);if(i<0)o.history.unshift(entry);else o.history[i]=entry;persist();renderHistory();alert('Месяц сохранён')};
 function renderHistory(){let h=db[current].history||[];$('history').innerHTML=h.length?h.map((x,i)=>`<div class="history"><b>${x.month}</b><div class="muted">Итого ${rub(x.total)} ₽</div><button class="light" data-h="${i}">Загрузить показания</button></div>`).join(''):'<p class="muted">История пока пуста</p>';$('history').querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{let x=h[+b.dataset.h];db[current].month=x.month;db[current].meters=structuredClone(x.meters);persist();openObject(current)})}
-$('next').onclick=()=>{sync();let o=db[current],months=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'],p=o.month.split(' '),i=months.indexOf(p[0]);o.meters.forEach(m=>m.start=m.end);if(i>=0)o.month=months[(i+1)%12]+' '+(Number(p[1])+(i===11?1:0));persist();openObject(current)};
+$('next').onclick=()=>{
+  sync();
+  let o=db[current], entry={...calc,meters:structuredClone(o.meters)};
+  let saved=o.history.findIndex(x=>x.month===o.month);
+  if(saved<0)o.history.unshift(entry);else o.history[saved]=entry;
+  let months=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+  let p=o.month.split(' '),i=months.indexOf(p[0]);
+  o.meters.forEach(m=>m.start=m.end);
+  if(i>=0)o.month=months[(i+1)%12]+' '+(Number(p[1])+(i===11?1:0));
+  persist();
+  openObject(current)
+};
 $('backup').onclick=()=>{let a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.href=u;a.download='raschet-kvartplaty-backup.json';a.click();URL.revokeObjectURL(u)};
 $('restore').onclick=()=>$('file').click();$('file').onchange=async e=>{try{let x=JSON.parse(await e.target.files[0].text());if(Object.keys(x).length!==4)throw Error();db=x;persist();openObject(current);alert('Копия восстановлена')}catch(e){alert('Не удалось импортировать копию')}};
 $('back').onclick=()=>{persist();$('view').classList.add('hidden');$('home').classList.remove('hidden');current=null;renderHome()};renderHome();
