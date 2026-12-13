@@ -30,7 +30,20 @@ button{border:0;border-radius:11px;background:#315b4b;color:#fff;padding:12px 14
 <button class="light" id="backup">Экспорт резервной копии</button><button class="light" id="restore">Импорт копии</button><input id="file" type="file" accept="application/json" hidden></div></div>
 </section></main>
 <script src="data.js"></script><script>
-const $=id=>document.getElementById(id), rub=n=>Math.round(n).toLocaleString('ru-RU'), fmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:3});
+let savedDB=null;
+try{
+  savedDB=JSON.parse(localStorage.getItem('rent-pwa-v1')||'null');
+}catch(e){}
+
+let db=structuredClone(INITIAL_DATA);
+
+if(savedDB&&typeof savedDB==='object'&&!Array.isArray(savedDB)){
+  for(const k of Object.keys(INITIAL_DATA)){
+    if(savedDB[k])db[k]=savedDB[k];
+  }
+}
+
+let current=null,calc=null;
 let db=JSON.parse(localStorage.getItem('rent-pwa-v1')||'null')||structuredClone(INITIAL_DATA), current=null, calc=null;
 function persist(){localStorage.setItem('rent-pwa-v1',JSON.stringify(db))}
 function renderHome(){$('cards').innerHTML='';Object.keys(db).forEach(k=>{let b=document.createElement('button');b.className='card home';b.innerHTML=db[k].title+'<small>Открыть объект</small>';b.onclick=()=>openObject(k);$('cards').append(b)})}
