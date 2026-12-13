@@ -30,20 +30,7 @@ button{border:0;border-radius:11px;background:#315b4b;color:#fff;padding:12px 14
 <button class="light" id="backup">Экспорт резервной копии</button><button class="light" id="restore">Импорт копии</button><input id="file" type="file" accept="application/json" hidden></div></div>
 </section></main>
 <script src="data.js"></script><script>
-let savedDB=null;
-try{
-  savedDB=JSON.parse(localStorage.getItem('rent-pwa-v1')||'null');
-}catch(e){}
-
-let db=structuredClone(INITIAL_DATA);
-
-if(savedDB&&typeof savedDB==='object'&&!Array.isArray(savedDB)){
-  for(const k of Object.keys(INITIAL_DATA)){
-    if(savedDB[k])db[k]=savedDB[k];
-  }
-}
-
-let current=null,calc=null;
+const $=id=>document.getElementById(id), rub=n=>Math.round(n).toLocaleString('ru-RU'), fmt=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:3});
 let db=JSON.parse(localStorage.getItem('rent-pwa-v1')||'null')||structuredClone(INITIAL_DATA), current=null, calc=null;
 function persist(){localStorage.setItem('rent-pwa-v1',JSON.stringify(db))}
 function renderHome(){$('cards').innerHTML='';Object.keys(db).forEach(k=>{let b=document.createElement('button');b.className='card home';b.innerHTML=db[k].title+'<small>Открыть объект</small>';b.onclick=()=>openObject(k);$('cards').append(b)})}
@@ -59,336 +46,112 @@ calc={month:o.month,v,du,da,sub,internet:o.internet,total};
 $('results').innerHTML=v.map(x=>`<div class="result"><span>${x.name}: ${fmt(x.usage)}</span><b>${rub(x.amount)} ₽</b></div>`).join('')+
 `<div class="result"><span>Водоотведение: ${fmt(du)} м³</span><b>${rub(da)} ₽</b></div><div class="result"><span>Счётчики всего</span><b>${rub(sub)} ₽</b></div><div class="result"><span>Интернет</span><b>${rub(o.internet)} ₽</b></div><div class="result total"><span>Итого</span><span>${rub(total)} ₽</span></div>`;renderHistory()}
 ['month','drain','internet'].forEach(k=>$(k).oninput=calculate);
+function report(){let c=calc;return `${db[current].title}\\n${c.month}\\n\\n${c.v.map(x=>`${x.name}: ${fmt(x.usage)} — ${rub(x.amount)} руб.`).join('\\n')}\\nВодоотведение: ${fmt(c.du)} м³ — ${rub(c.da)} руб.\\nСчётчики: ${rub(c.sub)} руб.\\nИнтернет: ${rub(c.internet)} руб.\\nИТОГО: ${rub(c.total)} руб.`}
+$('share').onclick=async()=>{let t=report();if(navigator.share){try{await navigator.share({title:db[current].title,text:t})}catch(e){}}else{try{await navigator.clipboard.writeText(t);alert('Текст скопирован')}catch(e){alert(t)}}};
 $('jpeg').onclick=async()=>{
-  if(!current)return;
-
   sync();
   calculate();
+  let o=db[current],c=calc;
+  let canvas=document.createElement('canvas');
+  canvas.width=1200;
+  canvas.height=1800;
+  let ctx=canvas.getContext('2d');
 
-  const o=db[current];
-  const c=calc;
+  ctx.fillStyle='#f3faed';
+  ctx.fillRect(0,0,1200,1800);
 
-  const W=1100;
-  const canvas=document.createElement('canvas');
-  canvas.width=W;
-  canvas.height=2600;
+  ctx.fillStyle='#08751b';
+  ctx.fillRect(0,0,1200,110);
 
-  const ctx=canvas.getContext('2d');
-
-  const green='#08751b';
-  const dark='#073b13';
-  const ink='#101810';
-
-  // Фон
-  ctx.fillStyle='#f1f8e9';
-  ctx.fillRect(0,0,W,2600);
-
-  // Верхняя шапка
-  const head=ctx.createLinearGradient(0,0,0,125);
-  head.addColorStop(0,'#07551b');
-  head.addColorStop(1,'#08751b');
-
-  ctx.fillStyle=head;
-  ctx.fillRect(0,0,W,125);
-
-  // Заголовок
   ctx.textAlign='center';
   ctx.fillStyle='#ffffff';
-  ctx.font='bold 68px Arial';
-  ctx.fillText(o.title,W/2,88,W-70);
+  ctx.font='bold 46px Arial';
+  ctx.fillText(o.title,600,72);
 
-  // Месяц
-  ctx.fillStyle=dark;
-  ctx.font='bold 48px Arial';
-  ctx.fillText('Расчётный месяц: '+c.month,W/2,195,W-70);
+  ctx.fillStyle='#071e0b';
+  ctx.font='bold 38px Arial';
+  ctx.fillText('Расчётный месяц: '+c.month,600,165);
 
-  let y=245;
-
-  // Разделитель
-  function line(){
-    ctx.fillStyle=green;
-    ctx.fillRect(45,y,W-90,5);
+  let y=220;
+  const line=()=>{
+    ctx.fillStyle='#15812a';
+    ctx.fillRect(45,y,1110,5);
     y+=35;
-  }
-
-  // Заголовок раздела — слева
-  function section(t){
-    ctx.textAlign='left';
-    ctx.fillStyle=dark;
-    ctx.font='bold 56px Arial';
-    ctx.fillText(t,55,y,W-110);
-    y+=68;
-  }
-
-  // Обычный текст — слева
-  function normal(t){
-    ctx.textAlign='left';
-    ctx.fillStyle=ink;
-    ctx.font='46px Arial';
-    ctx.fillText(t,55,y,W-110);
-    y+=59;
-  }
-
-  // Жирный текст — слева
-  function bold(t){
-    ctx.textAlign='left';
-    ctx.fillStyle=ink;
-    ctx.font='bold 49px Arial';
-    ctx.fillText(t,55,y,W-110);
-    y+=65;
-  }
-
-  function number(n){
-    return fmt(n);
-  }
+  };
+  const title=t=>{
+    ctx.fillStyle='#073b13';
+    ctx.font='bold 30px Arial';
+    ctx.fillText(t,600,y);
+    y+=43;
+  };
+  const normal=t=>{
+    ctx.fillStyle='#101810';
+    ctx.font='26px Arial';
+    ctx.fillText(t,600,y);
+    y+=39;
+  };
+  const bold=t=>{
+    ctx.fillStyle='#101810';
+    ctx.font='bold 28px Arial';
+    ctx.fillText(t,600,y);
+    y+=43;
+  };
 
   line();
 
-  // Счётчики
   for(let i=0;i<o.meters.length;i++){
-
-    const m=o.meters[i];
-    const v=c.v[i];
-
-    section(m.name);
-
+    let m=o.meters[i],v=c.v[i];
+    title(m.name);
     normal('Номер счётчика: '+m.number);
-
-    normal(
-      'Начальное показание: '+
-      number(m.start)+' '+m.unit
-    );
-
-    normal(
-      'Конечное показание: '+
-      number(m.end)+' '+m.unit
-    );
-
-    normal(
-      'Расход: '+number(v.usage)+' '+m.unit+
-      '   Тариф: '+number(m.tariff || m.tariff)+' руб.'
-    );
-
+    normal('Начальное показание: '+fmt(m.start)+' '+m.unit);
+    normal('Конечное показание: '+fmt(m.end)+' '+m.unit);
+    normal('Расход: '+fmt(v.usage)+' '+m.unit+
+      '     Тариф: '+fmt(v.tariff)+' руб.');
     bold('Начислено: '+rub(v.amount)+' руб.');
-
     line();
   }
 
-  // Водоотведение
-  section('Водоотведение');
-
-  normal(
-    'Расход: '+number(c.du)+' м³   Тариф: '+
-    number(o.drainTariff)+' руб.'
-  );
-
+  title('Водоотведение');
+  normal('Расход: '+fmt(c.du)+' м³     Тариф: '+
+    fmt(o.drainTariff)+' руб.');
   bold('Начислено: '+rub(c.da)+' руб.');
-
-  line();
-  // Интернет
-  section('Интернет');
-
-  normal('Стоимость: '+rub(c.internet)+' руб.');
-
   line();
 
-  // Итоговая плашка
+  title('Интернет');
+  normal('Начислено: '+rub(c.internet)+' руб.');
+  line();
+
   ctx.fillStyle='#d8f4b4';
-  ctx.strokeStyle=green;
-  ctx.lineWidth=5;
-
-  ctx.beginPath();
-  ctx.roundRect(65,y+5,W-130,125,25);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.textAlign='center';
-  ctx.fillStyle=dark;
-  ctx.font='bold 64px Arial';
-
-  ctx.fillText(
-    'ИТОГО: '+rub(c.total)+' руб.',
-    W/2,
-    y+88,
-    W-180
-  );
-
-  y+=175;
-
-  // Подпись
-  ctx.fillStyle=dark;
-  ctx.font='italic 36px Arial';
-
-  ctx.fillText(
-    'Отчёт сформирован приложением',
-    W/2,
-    y+35
-  );
-
-  ctx.fillText(
-    '«Расчёт квартплаты»',
-    W/2,
-    y+82
-  );
-
-  // Обрезка изображения по содержимому
-  const result=document.createElement('canvas');
-  result.width=W;
-  result.height=y+125;
-
-  result.getContext('2d').drawImage(
-    canvas,0,0,W,y+125,0,0,W,y+125
-  );
-
-  // JPEG
-  result.toBlob(async blob=>{
-
-    if(!blob){
-      alert('Не удалось создать изображение');
-      return;
-    }
-
-    const file=new File(
-      [blob],
-      'raschet-kvartplaty.jpg',
-      {type:'image/jpeg'}
-    );
-
-    try{
-      if(
-        navigator.canShare &&
-        navigator.canShare({files:[file]})
-      ){
-        await navigator.share({
-          files:[file],
-          title:'Расчёт квартплаты'
-        });
-      }else{
-        const url=URL.createObjectURL(blob);
-        const a=document.createElement('a');
-
-        a.href=url;
-        a.download='raschet-kvartplaty.jpg';
-        a.click();
-
-        setTimeout(()=>URL.revokeObjectURL(url),30000);
-      }
-    }catch(e){}
-
-  },'image/jpeg',0.95);
-};
-
-
-  normal(
-    'Расход: '+number(c.du)+' м³   Тариф: '+
-    number(o.drainTariff)+' руб.'
-  );
-
-  bold('Начислено: '+rub(c.da)+' руб.');
-
-  divider();
-
-  // Интернет
-  section('Интернет');
-
-  bold('Начислено: '+rub(c.internet)+' руб.');
-
-  divider();
-
-  // Итоговая плашка
-  ctx.fillStyle='#d9efbd';
-  ctx.strokeStyle=green;
+  ctx.strokeStyle='#08751b';
   ctx.lineWidth=4;
-
   ctx.beginPath();
-  ctx.roundRect(110,y+8,780,120,28);
+  ctx.roundRect(180,y+5,840,105,24);
   ctx.fill();
   ctx.stroke();
 
-  ctx.textAlign='center';
-  ctx.fillStyle='#073b13';
-  ctx.font='bold 65px Arial';
+  ctx.fillStyle='#064313';
+  ctx.font='bold 54px Arial';
+  ctx.fillText('ИТОГО: '+rub(c.total)+' руб.',600,y+78);
 
-  ctx.fillText(
-    'ИТОГО: '+rub(c.total)+' руб.',
-    500,
-    y+88,
-    740
-  );
+  ctx.fillStyle='#064313';
+  ctx.font='italic 25px Arial';
+  ctx.fillText('Отчёт сформирован приложением',600,1710);
+  ctx.fillText('«Расчёт квартплаты»',600,1745);
 
-  y+=165;
-
-  // Подпись внизу
-  ctx.fillStyle='#173b20';
-  ctx.font='italic 35px Arial';
-
-  ctx.fillText(
-    'Отчёт сформирован приложением',
-    500,
-    y+35
-  );
-
-  ctx.fillText(
-    '«Расчёт квартплаты»',
-    500,
-    y+80
-  );
-
-  // Обрезаем пустое пространство снизу
-  const result=document.createElement('canvas');
-  result.width=1000;
-  result.height=y+115;
-
-  result.getContext('2d').drawImage(canvas,0,0);
-
-  // Создаём JPEG
-  result.toBlob(async blob=>{
-
-    if(!blob){
-      alert('Не удалось создать изображение');
-      return;
-    }
-
-    const file=new File(
-      [blob],
-      'raschet-kvartplaty.jpg',
-      {type:'image/jpeg'}
-    );
-
+  canvas.toBlob(async blob=>{
+    if(!blob){alert('Не удалось создать изображение');return}
+    let file=new File([blob],'raschet-kvartplaty.jpg',
+      {type:'image/jpeg'});
     try{
-
-      // Отправка через меню iPhone
-      if(
-        navigator.canShare &&
-        navigator.canShare({files:[file]})
-      ){
-
+      if(navigator.canShare&&navigator.canShare({files:[file]})){
         await navigator.share({
           files:[file],
           title:'Расчёт квартплаты'
         });
-
       }else{
-
-        // Запасной вариант — сохранение файла
-        const url=URL.createObjectURL(blob);
-        const a=document.createElement('a');
-
+        let url=URL.createObjectURL(blob);
+        let a=document.createElement('a');
         a.href=url;
-        a.download='raschet-kvartplaty.jpg';
-        a.click();
-
-        setTimeout(()=>{
-          URL.revokeObjectURL(url);
-        },30000);
-
-        alert('JPEG-отчёт подготовлен');
-      }
-
-    }catch(e){}
-
-  },'image/jpeg',0.95);
-};
         a.download='raschet-kvartplaty.jpg';
         a.click();
         setTimeout(()=>URL.revokeObjectURL(url),30000);
