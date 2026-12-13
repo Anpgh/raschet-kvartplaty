@@ -46,29 +46,35 @@ $('results').innerHTML=v.map(x=>`<div class="result"><span>${x.name}: ${fmt(x.us
 `<div class="result"><span>Водоотведение: ${fmt(du)} м³</span><b>${rub(da)} ₽</b></div><div class="result"><span>Счётчики всего</span><b>${rub(sub)} ₽</b></div><div class="result"><span>Интернет</span><b>${rub(o.internet)} ₽</b></div><div class="result total"><span>Итого</span><span>${rub(total)} ₽</span></div>`;renderHistory()}
 ['month','drain','internet'].forEach(k=>$(k).oninput=calculate);
 
+
 function report(){
   let c=calc;
-  return `РАСЧЁТ КВАРТПЛАТЫ
-Объект: ${db[current].title}
-Период: ${c.month}
-
-КОММУНАЛЬНЫЕ УСЛУГИ
-
-${c.v.map(x=>`${x.name}
-Расход: ${fmt(x.usage)}
-Начислено: ${rub(x.amount)} руб.`).join('\n\n')}
-
-Водоотведение
-Расход: ${fmt(c.du)} м³
-Начислено: ${rub(c.da)} руб.
-
---------------------
-Счётчики: ${rub(c.sub)} руб.
-Интернет: ${rub(c.internet)} руб.
-
-ИТОГО К ОПЛАТЕ:
-${rub(c.total)} руб.`;
+  let lines=[];
+  lines.push('РАСЧЁТ КВАРТПЛАТЫ');
+  lines.push('Объект: '+db[current].title);
+  lines.push('Период: '+c.month);
+  lines.push('');
+  lines.push('КОММУНАЛЬНЫЕ УСЛУГИ');
+  lines.push('');
+  c.v.forEach(x=>{
+    lines.push(x.name);
+    lines.push('Расход: '+fmt(x.usage));
+    lines.push('Начислено: '+rub(x.amount)+' руб.');
+    lines.push('');
+  });
+  lines.push('Водоотведение');
+  lines.push('Расход: '+fmt(c.du)+' м³');
+  lines.push('Начислено: '+rub(c.da)+' руб.');
+  lines.push('');
+  lines.push('--------------------');
+  lines.push('Счётчики: '+rub(c.sub)+' руб.');
+  lines.push('Интернет: '+rub(c.internet)+' руб.');
+  lines.push('');
+  lines.push('ИТОГО К ОПЛАТЕ:');
+  lines.push(rub(c.total)+' руб.');
+  return lines.join(String.fromCharCode(10));
 }
+
 
 $('share').onclick=async()=>{let t=report();if(navigator.share){try{await navigator.share({title:db[current].title,text:t})}catch(e){}}else{try{await navigator.clipboard.writeText(t);alert('Текст скопирован')}catch(e){alert(t)}}};
 $('save').onclick=()=>{sync();let o=db[current],entry={...calc,meters:structuredClone(o.meters)},i=o.history.findIndex(x=>x.month===o.month);if(i<0)o.history.unshift(entry);else o.history[i]=entry;persist();renderHistory();alert('Месяц сохранён')};
