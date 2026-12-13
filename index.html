@@ -160,6 +160,33 @@ $('jpeg').onclick=async()=>{
     }catch(e){}
   },'image/jpeg',0.95);
 };
+  ctx.fillStyle='#064313';
+  ctx.font='italic 25px Arial';
+  ctx.fillText('Отчёт сформирован приложением',600,1710);
+  ctx.fillText('«Расчёт квартплаты»',600,1745);
+
+  canvas.toBlob(async blob=>{
+    if(!blob){alert('Не удалось создать изображение');return}
+    let file=new File([blob],'raschet-kvartplaty.jpg',
+      {type:'image/jpeg'});
+    try{
+      if(navigator.canShare&&navigator.canShare({files:[file]})){
+        await navigator.share({
+          files:[file],
+          title:'Расчёт квартплаты'
+        });
+      }else{
+        let url=URL.createObjectURL(blob);
+        let a=document.createElement('a');
+        a.href=url;
+        a.download='raschet-kvartplaty.jpg';
+        a.click();
+        setTimeout(()=>URL.revokeObjectURL(url),30000);
+        alert('JPEG-отчёт подготовлен');
+      }
+    }catch(e){}
+  },'image/jpeg',0.95);
+};
 $('save').onclick=()=>{sync();let o=db[current],entry={...calc,meters:structuredClone(o.meters)},i=o.history.findIndex(x=>x.month===o.month);if(i<0)o.history.unshift(entry);else o.history[i]=entry;persist();renderHistory();alert('Месяц сохранён')};
 function renderHistory(){let h=db[current].history||[];$('history').innerHTML=h.length?h.map((x,i)=>`<div class="history"><b>${x.month}</b><div class="muted">Итого ${rub(x.total)} ₽</div><button class="light" data-h="${i}">Загрузить показания</button></div>`).join(''):'<p class="muted">История пока пуста</p>';$('history').querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{let x=h[+b.dataset.h];db[current].month=x.month;db[current].meters=structuredClone(x.meters);persist();openObject(current)})}
 $('next').onclick=()=>{
