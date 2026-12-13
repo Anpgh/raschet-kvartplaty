@@ -221,6 +221,166 @@ $('next').onclick=()=>{
   persist();
   openObject(current)
 };
+  
+$('jpeg').onclick=()=>{
+  if(!current||!calc)return;
+
+  sync();
+  calculate();
+
+  const o=db[current];
+  const c=calc;
+  const W=1400;
+  const pad=75;
+  const maxW=W-pad*2;
+
+  const temp=document.createElement('canvas');
+  temp.width=W;
+  temp.height=5000;
+
+  const ctx=temp.getContext('2d');
+  let y=0;
+
+  ctx.fillStyle='#edf5ee';
+  ctx.fillRect(0,0,W,temp.height);
+
+  ctx.fillStyle='#315b43';
+  ctx.fillRect(0,0,W,245);
+
+  ctx.textAlign='center';
+  ctx.fillStyle='#ffffff';
+  ctx.font='bold 66px Arial';
+  ctx.fillText('РАСЧЁТ КВАРТПЛАТЫ',W/2,100);
+
+  ctx.font='42px Arial';
+  ctx.fillText(o.title,W/2,165);
+
+  ctx.font='36px Arial';
+  ctx.fillText(c.month,W/2,215);
+
+  y=310;
+
+  function divider(){
+    ctx.strokeStyle='#9ab9a0';
+    ctx.lineWidth=3;
+    ctx.beginPath();
+    ctx.moveTo(pad,y);
+    ctx.lineTo(W-pad,y);
+    ctx.stroke();
+    y+=35;
+  }
+
+  function line(text,size=38,bold=false){
+    ctx.font=(bold?'bold ':'')+size+'px Arial';
+    ctx.fillStyle='#203b29';
+    ctx.textAlign='left';
+
+    const words=String(text).split(' ');
+    let currentLine='';
+
+    for(const word of words){
+      const test=currentLine?currentLine+' '+word:word;
+
+      if(ctx.measureText(test).width>maxW&&currentLine){
+        ctx.fillText(currentLine,pad,y);
+        y+=size+17;
+        currentLine=word;
+      }else{
+        currentLine=test;
+      }
+    }
+
+    if(currentLine){
+      ctx.fillText(currentLine,pad,y);
+      y+=size+17;
+    }
+  }
+
+  function heading(text){
+    y+=10;
+    line(text,46,true);
+    y+=8;
+  }
+
+  heading('ПОКАЗАНИЯ СЧЁТЧИКОВ');
+
+  o.meters.forEach((m,i)=>{
+    const v=c.v[i];
+
+    line(m.name,43,true);
+    line('Номер счётчика: '+m.number,34);
+    line('Начальное показание: '+fmt(m.start),36);
+    line('Конечное показание: '+fmt(m.end),36);
+    line('Расход: '+fmt(v.usage)+' '+m.unit,38,true);
+    line('Тариф: '+fmt(m.tariff)+' руб. за '+m.unit,34);
+    line('Начислено: '+rub(v.amount)+' руб.',38,true);
+    divider();
+  });
+
+  heading('ДОПОЛНИТЕЛЬНЫЕ НАЧИСЛЕНИЯ');
+
+  line('Водоотведение: '+fmt(c.du)+' м³',38);
+  line('Тариф: '+fmt(o.drainTariff)+' руб./м³',34);
+  line('Начислено: '+rub(c.da)+' руб.',38,true);
+  divider();
+
+  line('Интернет: '+rub(c.internet)+' руб.',40,true);
+  divider();
+
+  heading('ИТОГОВЫЙ РАСЧЁТ');
+
+  const totalHeight=125;
+  ctx.fillStyle='#d5e9d8';
+  ctx.fillRect(pad,y,maxW,totalHeight);
+
+  ctx.textAlign='center';
+  ctx.fillStyle='#244b32';
+  ctx.font='bold 42px Arial';
+  ctx.fillText('ИТОГО К ОПЛАТЕ',W/2,y+48);
+
+  ctx.font='bold 62px Arial';
+  ctx.fillText(rub(c.total)+' руб.',W/2,y+108);
+
+  y+=totalHeight+65;
+
+  const result=document.createElement('canvas');
+  result.width=W;
+  result.height=y;
+
+  result.getContext('2d').drawImage(
+    temp,0,0,W,y,0,0,W,y
+  );
+
+  result.toBlob(async blob=>{
+    if(!blob){
+      alert('Не удалось создать JPEG-отчёт');
+      return;
+    }
+
+    const file=new File(
+      [blob],
+      'Расчёт-квартплаты.jpg',
+      {type:'image/jpeg'}
+    );
+
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      try{
+        await navigator.share({files:[file],title:'Расчёт квартплаты'});
+        return;
+      }catch(e){
+        if(e.name==='AbortError')return;
+      }
+    }
+
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;
+    a.download='Расчёт-квартплаты.jpg';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),3000);
+  },'image/jpeg',0.95);
+};
+
 $('backup').onclick=()=>{let a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.href=u;a.download='raschet-kvartplaty-backup.json';a.click();URL.revokeObjectURL(u)};
 $('restore').onclick=()=>$('file').click();$('file').onchange=async e=>{try{let x=JSON.parse(await e.target.files[0].text());if(Object.keys(x).length!==4)throw Error();db=x;persist();openObject(current);alert('Копия восстановлена')}catch(e){alert('Не удалось импортировать копию')}};
 $('back').onclick=()=>{persist();$('view').classList.add('hidden');$('home').classList.remove('hidden');current=null;renderHome()};renderHome();
