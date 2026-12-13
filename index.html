@@ -46,6 +46,7 @@ calc={month:o.month,v,du,da,sub,internet:o.internet,total};
 $('results').innerHTML=v.map(x=>`<div class="result"><span>${x.name}: ${fmt(x.usage)}</span><b>${rub(x.amount)} ₽</b></div>`).join('')+
 `<div class="result"><span>Водоотведение: ${fmt(du)} м³</span><b>${rub(da)} ₽</b></div><div class="result"><span>Счётчики всего</span><b>${rub(sub)} ₽</b></div><div class="result"><span>Интернет</span><b>${rub(o.internet)} ₽</b></div><div class="result total"><span>Итого</span><span>${rub(total)} ₽</span></div>`;renderHistory()}
 ['month','drain','internet'].forEach(k=>$(k).oninput=calculate);
+
 $('jpeg').onclick=async()=>{
   if(!current)return;
 
@@ -55,90 +56,81 @@ $('jpeg').onclick=async()=>{
   const o=db[current];
   const c=calc;
 
+  const W=1100;
   const canvas=document.createElement('canvas');
-  canvas.width=1000;
-  canvas.height=2400;
+  canvas.width=W;
+  canvas.height=2600;
 
   const ctx=canvas.getContext('2d');
 
-  const green='#07551b';
-  const dark='#102b16';
-  const light='#f1f8e9';
-  const lineColor='#176b2b';
+  const green='#08751b';
+  const dark='#073b13';
+  const ink='#101810';
 
   // Фон
-  const bg=ctx.createLinearGradient(0,0,0,2400);
-  bg.addColorStop(0,'#f8fff2');
-  bg.addColorStop(1,'#eaf5df');
+  ctx.fillStyle='#f1f8e9';
+  ctx.fillRect(0,0,W,2600);
 
-  ctx.fillStyle=bg;
-  ctx.fillRect(0,0,1000,2400);
-
-  // Внешняя рамка
-  ctx.strokeStyle=green;
-  ctx.lineWidth=9;
-  ctx.strokeRect(12,12,976,2376);
-
-  // Шапка
-  const head=ctx.createLinearGradient(0,0,0,140);
-  head.addColorStop(0,'#063d13');
-  head.addColorStop(1,'#087a25');
+  // Верхняя шапка
+  const head=ctx.createLinearGradient(0,0,0,125);
+  head.addColorStop(0,'#07551b');
+  head.addColorStop(1,'#08751b');
 
   ctx.fillStyle=head;
-  ctx.fillRect(16,16,968,125);
+  ctx.fillRect(0,0,W,125);
 
+  // Заголовок
   ctx.textAlign='center';
-  ctx.textBaseline='alphabetic';
-
   ctx.fillStyle='#ffffff';
-  ctx.font='bold 76px Arial';
-  ctx.fillText(o.title,500,105,920);
+  ctx.font='bold 68px Arial';
+  ctx.fillText(o.title,W/2,88,W-70);
 
-  // Расчётный месяц
+  // Месяц
   ctx.fillStyle=dark;
-  ctx.font='bold 49px Arial';
-  ctx.fillText('Расчётный месяц: '+c.month,500,210,920);
+  ctx.font='bold 48px Arial';
+  ctx.fillText('Расчётный месяц: '+c.month,W/2,195,W-70);
 
-  let y=250;
+  let y=245;
 
-  // Разделительная линия
-  const divider=()=>{
-    ctx.fillStyle=lineColor;
-    ctx.fillRect(40,y,920,6);
-    y+=38;
-  };
-
-  // Заголовок раздела
-  const section=txt=>{
-    ctx.textAlign='left';
+  // Разделитель
+  function line(){
     ctx.fillStyle=green;
-    ctx.font='bold 57px Arial';
-    ctx.fillText(txt,52,y,890);
-    y+=64;
-  };
+    ctx.fillRect(45,y,W-90,5);
+    y+=35;
+  }
 
-  // Обычный текст
-  const normal=txt=>{
+  // Заголовок раздела — слева
+  function section(t){
     ctx.textAlign='left';
-    ctx.fillStyle='#101810';
-    ctx.font='42px Arial';
-    ctx.fillText(txt,52,y,895);
-    y+=49;
-  };
+    ctx.fillStyle=dark;
+    ctx.font='bold 56px Arial';
+    ctx.fillText(t,55,y,W-110);
+    y+=68;
+  }
 
-  // Жирный текст
-  const bold=txt=>{
+  // Обычный текст — слева
+  function normal(t){
     ctx.textAlign='left';
-    ctx.fillStyle='#101810';
-    ctx.font='bold 47px Arial';
-    ctx.fillText(txt,52,y,895);
-    y+=56;
-  };
+    ctx.fillStyle=ink;
+    ctx.font='46px Arial';
+    ctx.fillText(t,55,y,W-110);
+    y+=59;
+  }
 
-  // Формат чисел с точкой
-  const number=n=>fmt(n).replace(',', '.');
+  // Жирный текст — слева
+  function bold(t){
+    ctx.textAlign='left';
+    ctx.fillStyle=ink;
+    ctx.font='bold 49px Arial';
+    ctx.fillText(t,55,y,W-110);
+    y+=65;
+  }
 
-  divider();
+  function number(n){
+    return fmt(n);
+  }
+
+  line();
 
   // Счётчики
   for(let i=0;i<o.meters.length;i++){
@@ -162,16 +154,119 @@ $('jpeg').onclick=async()=>{
 
     normal(
       'Расход: '+number(v.usage)+' '+m.unit+
-      '   Тариф: '+number(m.tariff)+' руб.'
+      '   Тариф: '+number(m.tariff || m.tariff)+' руб.'
     );
 
     bold('Начислено: '+rub(v.amount)+' руб.');
 
-    divider();
+    line();
   }
 
   // Водоотведение
   section('Водоотведение');
+
+  normal(
+    'Расход: '+number(c.du)+' м³   Тариф: '+
+    number(o.drainTariff)+' руб.'
+  );
+
+  bold('Начислено: '+rub(c.da)+' руб.');
+
+  line();
+
+  // Интернет
+  section('Интернет');
+
+  normal('Стоимость: '+rub(c.internet)+' руб.');
+
+  line();
+
+  // Итоговая плашка
+  ctx.fillStyle='#d8f4b4';
+  ctx.strokeStyle=green;
+  ctx.lineWidth=5;
+
+  ctx.beginPath();
+  ctx.roundRect(65,y+5,W-130,125,25);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign='center';
+  ctx.fillStyle=dark;
+  ctx.font='bold 64px Arial';
+
+  ctx.fillText(
+    'ИТОГО: '+rub(c.total)+' руб.',
+    W/2,
+    y+88,
+    W-180
+  );
+
+  y+=175;
+
+  // Подпись
+  ctx.fillStyle=dark;
+  ctx.font='italic 36px Arial';
+
+  ctx.fillText(
+    'Отчёт сформирован приложением',
+    W/2,
+    y+35
+  );
+
+  ctx.fillText(
+    '«Расчёт квартплаты»',
+    W/2,
+    y+82
+  );
+
+  // Обрезка изображения по содержимому
+  const result=document.createElement('canvas');
+  result.width=W;
+  result.height=y+125;
+
+  result.getContext('2d').drawImage(
+    canvas,0,0,W,y+125,0,0,W,y+125
+  );
+
+  // JPEG
+  result.toBlob(async blob=>{
+
+    if(!blob){
+      alert('Не удалось создать изображение');
+      return;
+    }
+
+    const file=new File(
+      [blob],
+      'raschet-kvartplaty.jpg',
+      {type:'image/jpeg'}
+    );
+
+    try{
+      if(
+        navigator.canShare &&
+        navigator.canShare({files:[file]})
+      ){
+        await navigator.share({
+          files:[file],
+          title:'Расчёт квартплаты'
+        });
+      }else{
+        const url=URL.createObjectURL(blob);
+        const a=document.createElement('a');
+
+        a.href=url;
+        a.download='raschet-kvartplaty.jpg';
+        a.click();
+
+        setTimeout(()=>URL.revokeObjectURL(url),30000);
+      }
+    }catch(e){}
+
+  },'image/jpeg',0.95);
+};
+
 
   normal(
     'Расход: '+number(c.du)+' м³   Тариф: '+
