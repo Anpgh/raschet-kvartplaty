@@ -24,7 +24,7 @@ button{border:0;border-radius:11px;background:#315b4b;color:#fff;padding:12px 14
 <div class="field"><label>Водоотведение, руб./м³</label><input id="drain" type="number" step=".01"></div>
 <div class="field"><label>Интернет, руб./мес.</label><input id="internet" type="number"></div></div></div>
 <div class="panel"><h3>Расчёт</h3><div id="results"></div><div class="actions">
-<button id="share">Поделиться</button><button class="light" id="save">Сохранить месяц</button><button class="light" id="next">Следующий месяц →</button></div></div>
+<button id="share">Поделиться</button><button class="light" id="jpeg">Сформировать JPEG</button><button class="light" id="save">Сохранить месяц</button><button class="light" id="next">Следующий месяц →</button></div></div>
 <div class="panel"><h3>История</h3><div id="history"></div><div class="actions">
 <button class="light" id="backup">Экспорт резервной копии</button><button class="light" id="restore">Импорт копии</button><input id="file" type="file" accept="application/json" hidden></div></div>
 </section></main>
@@ -45,53 +45,37 @@ calc={month:o.month,v,du,da,sub,internet:o.internet,total};
 $('results').innerHTML=v.map(x=>`<div class="result"><span>${x.name}: ${fmt(x.usage)}</span><b>${rub(x.amount)} ₽</b></div>`).join('')+
 `<div class="result"><span>Водоотведение: ${fmt(du)} м³</span><b>${rub(da)} ₽</b></div><div class="result"><span>Счётчики всего</span><b>${rub(sub)} ₽</b></div><div class="result"><span>Интернет</span><b>${rub(o.internet)} ₽</b></div><div class="result total"><span>Итого</span><span>${rub(total)} ₽</span></div>`;renderHistory()}
 ['month','drain','internet'].forEach(k=>$(k).oninput=calculate);
+function report(){let c=calc,lines=[];lines.push('РАСЧЁТ КВАРТПЛАТЫ');lines.push('Объект: '+db[current].title);lines.push('Период: '+c.month);lines.push('');lines.push('КОММУНАЛЬНЫЕ УСЛУГИ');lines.push('');c.v.forEach(x=>{lines.push(x.name);lines.push('Расход: '+fmt(x.usage));lines.push('Начислено: '+rub(x.amount)+' руб.');lines.push('')});lines.push('Водоотведение');lines.push('Расход: '+fmt(c.du)+' м³');lines.push('Начислено: '+rub(c.da)+' руб.');lines.push('');lines.push('--------------------');lines.push('Счётчики: '+rub(c.sub)+' руб.');lines.push('Интернет: '+rub(c.internet)+' руб.');lines.push('');lines.push('ИТОГО К ОПЛАТЕ:');lines.push(rub(c.total)+' руб.');return lines.join(String.fromCharCode(10))}
+$('share').onclick=async()=>{if(!current)return;calculate();let t=report();if(navigator.share){try{await navigator.share({title:db[current].title,text:t})}catch(e){}}else{try{await navigator.clipboard.writeText(t);alert('Текст скопирован')}catch(e){alert(t)}}};
 
+// Формирование JPEG-отчёта по образцу 410 × 858 px.
+$('jpeg').onclick=async()=>{
+ if(!current){alert('Сначала открой объект');return}
+ calculate();sync();let o=db[current],c=calc;
+ const W=410,H=858,canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
+ const ctx=canvas.getContext('2d');
+ const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#f8fff0');bg.addColorStop(1,'#e7f2dc');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ ctx.strokeStyle='#174f27';ctx.lineWidth=5;ctx.strokeRect(3,3,W-6,H-6);ctx.strokeStyle='#8eae80';ctx.lineWidth=1;ctx.strokeRect(9,9,W-18,H-18);
+ const fit=(s,x,y,max,size,bold=false,color='#172f1c')=>{let f=size;ctx.font=(bold?'bold ':'')+f+'px Arial';while(ctx.measureText(String(s)).width>max&&f>13){f-=.5;ctx.font=(bold?'bold ':'')+f+'px Arial'}ctx.fillStyle=color;ctx.textAlign='left';ctx.fillText(String(s),x,y)};
+ const rule=y=>{ctx.beginPath();ctx.moveTo(16,y);ctx.lineTo(406,y);ctx.strokeStyle='#1f6030';ctx.lineWidth=2.5;ctx.stroke()};
+ const head=ctx.createLinearGradient(0,5,0,66);head.addColorStop(0,'#07521c');head.addColorStop(1,'#32833b');ctx.fillStyle=head;ctx.fillRect(7,7,396,58);
+ fit('Расчёт квартплаты '+current,20,50,370,33,true,'#fff');
+ ctx.textAlign='center';ctx.font='bold 22px Arial';ctx.fillStyle='#18351d';ctx.fillText('Расчётный месяц: '+c.month,205,90);ctx.textAlign='left';rule(102);
+ let y=132;
+ const section=(m,x)=>{fit(m.name,22,y,366,25,true);y+=26;fit('Номер счётчика: '+(m.number||'—'),22,y,366,21);y+=23;fit('Начальное показание: '+fmt(m.start)+' '+m.unit,22,y,366,21);y+=23;fit('Конечное показание: '+fmt(m.end)+' '+m.unit,22,y,366,21);y+=23;fit('Расход: '+fmt(x.usage)+' '+m.unit,22,y,180,20);fit('Тариф: '+fmt(m.tariff)+' руб.',211,y,180,20);y+=23;fit('Начислено: '+rub(x.amount)+' руб.',22,y,366,22,true);y+=12;rule(y);y+=23};
+ o.meters.forEach((m,i)=>section(m,c.v[i]));
+ fit('Водоотведение',22,y,366,25,true);y+=26;fit('Расход: '+fmt(c.du)+' м³',22,y,180,20);fit('Тариф: '+fmt(o.drainTariff)+' руб.',211,y,180,20);y+=23;fit('Начислено: '+rub(c.da)+' руб.',22,y,366,22,true);y+=12;rule(y);y+=23;
+ fit('Интернет',22,y,366,25,true);y+=26;fit('Начислено: '+rub(c.internet)+' руб.',22,y,366,22,true);y+=12;rule(y);
+ let boxY=Math.min(y+7,770);ctx.fillStyle='#d9edc9';ctx.strokeStyle='#28603a';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(45,boxY,320,49,13);ctx.fill();ctx.stroke();
+ ctx.textAlign='center';let totalText='ИТОГО: '+rub(c.total)+' руб.';let tf=30;ctx.font='bold '+tf+'px Arial';while(ctx.measureText(totalText).width>294&&tf>20){tf--;ctx.font='bold '+tf+'px Arial'}ctx.fillStyle='#173d20';ctx.fillText(totalText,205,boxY+34);
+ ctx.font='italic bold 17px Arial';ctx.fillStyle='#244b2c';ctx.fillText('Отчёт сформирован приложением',205,boxY+72);ctx.fillText('«Расчёт квартплаты»',205,boxY+94);ctx.textAlign='left';
+ canvas.toBlob(async blob=>{if(!blob){alert('Не удалось создать JPEG');return}const filename='Квартплата-'+current+'.jpg',file=new File([blob],filename,{type:'image/jpeg'});if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Расчёт квартплаты '+current})}catch(e){}}else{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}},'image/jpeg',.95);
+};
 
-function report(){
-  let c=calc;
-  let lines=[];
-  lines.push('РАСЧЁТ КВАРТПЛАТЫ');
-  lines.push('Объект: '+db[current].title);
-  lines.push('Период: '+c.month);
-  lines.push('');
-  lines.push('КОММУНАЛЬНЫЕ УСЛУГИ');
-  lines.push('');
-  c.v.forEach(x=>{
-    lines.push(x.name);
-    lines.push('Расход: '+fmt(x.usage));
-    lines.push('Начислено: '+rub(x.amount)+' руб.');
-    lines.push('');
-  });
-  lines.push('Водоотведение');
-  lines.push('Расход: '+fmt(c.du)+' м³');
-  lines.push('Начислено: '+rub(c.da)+' руб.');
-  lines.push('');
-  lines.push('--------------------');
-  lines.push('Счётчики: '+rub(c.sub)+' руб.');
-  lines.push('Интернет: '+rub(c.internet)+' руб.');
-  lines.push('');
-  lines.push('ИТОГО К ОПЛАТЕ:');
-  lines.push(rub(c.total)+' руб.');
-  return lines.join(String.fromCharCode(10));
-}
-
-
-$('share').onclick=async()=>{let t=report();if(navigator.share){try{await navigator.share({title:db[current].title,text:t})}catch(e){}}else{try{await navigator.clipboard.writeText(t);alert('Текст скопирован')}catch(e){alert(t)}}};
 $('save').onclick=()=>{sync();let o=db[current],entry={...calc,meters:structuredClone(o.meters)},i=o.history.findIndex(x=>x.month===o.month);if(i<0)o.history.unshift(entry);else o.history[i]=entry;persist();renderHistory();alert('Месяц сохранён')};
 function renderHistory(){let h=db[current].history||[];$('history').innerHTML=h.length?h.map((x,i)=>`<div class="history"><b>${x.month}</b><div class="muted">Итого ${rub(x.total)} ₽</div><button class="light" data-h="${i}">Загрузить показания</button></div>`).join(''):'<p class="muted">История пока пуста</p>';$('history').querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{let x=h[+b.dataset.h];db[current].month=x.month;db[current].meters=structuredClone(x.meters);persist();openObject(current)})}
-$('next').onclick=()=>{
-  sync();
-  let o=db[current], entry={...calc,meters:structuredClone(o.meters)};
-  let saved=o.history.findIndex(x=>x.month===o.month);
-  if(saved<0)o.history.unshift(entry);else o.history[saved]=entry;
-  let months=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
-  let p=o.month.split(' '),i=months.indexOf(p[0]);
-  o.meters.forEach(m=>m.start=m.end);
-  if(i>=0)o.month=months[(i+1)%12]+' '+(Number(p[1])+(i===11?1:0));
-  persist();
-  openObject(current)
-};
+$('next').onclick=()=>{sync();let o=db[current],entry={...calc,meters:structuredClone(o.meters)},saved=o.history.findIndex(x=>x.month===o.month);if(saved<0)o.history.unshift(entry);else o.history[saved]=entry;let months=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];let p=o.month.split(' '),i=months.indexOf(p[0]);o.meters.forEach(m=>m.start=m.end);if(i>=0)o.month=months[(i+1)%12]+' '+(Number(p[1])+(i===11?1:0));persist();openObject(current)};
 $('backup').onclick=()=>{let a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.href=u;a.download='raschet-kvartplaty-backup.json';a.click();URL.revokeObjectURL(u)};
-$('restore').onclick=()=>$('file').click();$('file').onchange=async e=>{try{let x=JSON.parse(await e.target.files[0].text());if(Object.keys(x).length!==4)throw Error();db=x;persist();openObject(current);alert('Копия восстановлена')}catch(e){alert('Не удалось импортировать копию')}};
+$('restore').onclick=()=>$('file').click();$('file').onchange=async e=>{try{let x=JSON.parse(await e.target.files[0].text());if(Object.keys(x).length!==4)throw Error();db=x;persist();if(current&&db[current])openObject(current);else{current=null;$('view').classList.add('hidden');$('home').classList.remove('hidden');renderHome()}alert('Копия восстановлена')}catch(e){alert('Не удалось импортировать копию')}};
 $('back').onclick=()=>{persist();$('view').classList.add('hidden');$('home').classList.remove('hidden');current=null;renderHome()};renderHome();
 </script><script>if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('./sw.js'));</script></body></html>
