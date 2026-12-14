@@ -24,7 +24,9 @@ button{border:0;border-radius:11px;background:#315b4b;color:#fff;padding:12px 14
 <div class="field"><label>Водоотведение, руб./м³</label><input id="drain" type="number" step=".01"></div>
 <div class="field"><label>Интернет, руб./мес.</label><input id="internet" type="number"></div></div></div>
 <div class="panel"><h3>Расчёт</h3><div id="results"></div><div class="actions">
-<button id="share">Поделиться</button><button class="light" id="save">Сохранить месяц</button><button class="light" id="next">Следующий месяц →</button></div></div>
+<button id="share">Поделиться</button>
+<button class="light" id="jpeg">Сформировать JPEG</button>
+<button class="light" id="save">Сохранить месяц</button>
 <div class="panel"><h3>История</h3><div id="history"></div><div class="actions">
 <button class="light" id="backup">Экспорт резервной копии</button><button class="light" id="restore">Импорт копии</button><input id="file" type="file" accept="application/json" hidden></div></div>
 </section></main>
@@ -77,6 +79,166 @@ function report(){
 
 
 $('share').onclick=async()=>{let t=report();if(navigator.share){try{await navigator.share({title:db[current].title,text:t})}catch(e){}}else{try{await navigator.clipboard.writeText(t);alert('Текст скопирован')}catch(e){alert(t)}}};
+  
+$('jpeg').onclick=async()=>{
+  if(!current||!calc){alert('Сначала открой объект и выполни расчёт');return}
+
+  sync();
+  calculate();
+
+  let o=db[current],c=calc;
+  const W=410,H=858;
+  let canvas=document.createElement('canvas');
+  canvas.width=W;
+  canvas.height=H;
+  let ctx=canvas.getContext('2d');
+
+  // Фон и рамка
+  let bg=ctx.createLinearGradient(0,0,W,H);
+  bg.addColorStop(0,'#f8fff1');
+  bg.addColorStop(1,'#e5f1dc');
+  ctx.fillStyle=bg;
+  ctx.fillRect(0,0,W,H);
+
+  ctx.strokeStyle='#285b35';
+  ctx.lineWidth=5;
+  ctx.strokeRect(3,3,W-6,H-6);
+  ctx.strokeStyle='#91b68b';
+  ctx.lineWidth=1;
+  ctx.strokeRect(9,9,W-18,H-18);
+
+  function fit(text,x,y,max,font,weight='normal',color='#172d19'){
+    ctx.font=weight+' '+font+'px Arial';
+    while(ctx.measureText(text).width>max&&font>12){
+      font-=0.5;
+      ctx.font=weight+' '+font+'px Arial';
+    }
+    ctx.fillStyle=color;
+    ctx.fillText(text,x,y);
+  }
+
+  function line(y){
+    ctx.beginPath();
+    ctx.moveTo(17,y);
+    ctx.lineTo(393,y);
+    ctx.strokeStyle='#28603a';
+    ctx.lineWidth=2;
+    ctx.stroke();
+  }
+
+  // Зелёная шапка
+  let head=ctx.createLinearGradient(0,0,0,65);
+  head.addColorStop(0,'#174b24');
+  head.addColorStop(1,'#397b35');
+  ctx.fillStyle=head;
+  ctx.fillRect(7,7,396,58);
+
+  fit('Расчёт квартплаты '+current,20,49,370,32,'bold','#ffffff');
+
+  fit('Расчётный месяц: '+c.month,22,89,366,21,'bold');
+  line(102);
+
+  ctx.textBaseline='alphabetic';
+  let y=132;
+
+  function section(m,index){
+    let x=c.v[index];
+
+    fit(m.name,22,y,366,24,'bold');
+    y+=27;
+
+    fit('Номер счётчика: '+(m.number||'—'),22,y,366,19);
+    y+=24;
+
+    fit('Начальное показание: '+fmt(m.start)+' '+m.unit,22,y,366,19);
+    y+=24;
+
+    fit('Конечное показание: '+fmt(m.end)+' '+m.unit,22,y,366,19);
+    y+=24;
+
+    fit('Расход: '+fmt(x.usage)+' '+m.unit,22,y,180,18);
+    fit('Тариф: '+fmt(m.tariff)+' руб.',211,y,180,18);
+    y+=25;
+
+    fit('Начислено: '+rub(x.amount)+' руб.',22,y,366,21,'bold');
+    y+=13;
+    line(y);
+    y+=25;
+  }
+
+  section(o.meters[0],0);
+  section(o.meters[1],1);
+  section(o.meters[2],2);
+
+  // Водоотведение
+  fit('Водоотведение',22,y,366,24,'bold');
+  y+=27;
+  fit('Расход: '+fmt(c.du)+' м³',22,y,180,18);
+  fit('Тариф: '+fmt(o.drainTariff)+' руб.',211,y,180,18);
+  y+=25;
+  fit('Начислено: '+rub(c.da)+' руб.',22,y,366,21,'bold');
+  y+=13;
+  line(y);
+  y+=25;
+
+  // Интернет
+  fit('Интернет',22,y,366,24,'bold');
+  y+=27;
+  fit('Начислено: '+rub(c.internet)+' руб.',22,y,366,21,'bold');
+  y+=13;
+  line(y);
+
+  // Итоговая сумма
+  let boxY= y+7;
+  ctx.fillStyle='#d9edc9';
+  ctx.strokeStyle='#28603a';
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.moveTo(57,boxY);
+  ctx.lineTo(353,boxY);
+  ctx.quadraticCurveTo(365,boxY,365,boxY+12);
+  ctx.lineTo(365,boxY+42);
+  ctx.quadraticCurveTo(365,boxY+54,353,boxY+54);
+  ctx.lineTo(57,boxY+54);
+  ctx.quadraticCurveTo(45,boxY+54,45,boxY+42);
+  ctx.lineTo(45,boxY+12);
+  ctx.quadraticCurveTo(45,boxY,57,boxY);
+  ctx.fill();
+  ctx.stroke();
+
+  fit('ИТОГО: '+rub(c.total)+' руб.',55,boxY+38,300,29,'bold','#173d20');
+
+  ctx.textAlign='center';
+  ctx.font='italic bold 17px Arial';
+  ctx.fillStyle='#244b2c';
+  ctx.fillText('Отчёт сформирован приложением',205,boxY+78);
+  ctx.fillText('«Расчёт квартплаты»',205,boxY+99);
+  ctx.textAlign='left';
+
+  canvas.toBlob(async blob=>{
+    if(!blob){alert('Не удалось создать JPEG');return}
+
+    let filename='Квартплата-'+current+'.jpg';
+    let file=new File([blob],filename,{type:'image/jpeg'});
+
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      try{
+        await navigator.share({
+          files:[file],
+          title:'Расчёт квартплаты '+current
+        });
+      }catch(e){}
+    }else{
+      let url=URL.createObjectURL(blob);
+      let a=document.createElement('a');
+      a.href=url;
+      a.download=filename;
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(url),3000);
+    }
+  },'image/jpeg',0.95);
+};
+
 $('save').onclick=()=>{sync();let o=db[current],entry={...calc,meters:structuredClone(o.meters)},i=o.history.findIndex(x=>x.month===o.month);if(i<0)o.history.unshift(entry);else o.history[i]=entry;persist();renderHistory();alert('Месяц сохранён')};
 function renderHistory(){let h=db[current].history||[];$('history').innerHTML=h.length?h.map((x,i)=>`<div class="history"><b>${x.month}</b><div class="muted">Итого ${rub(x.total)} ₽</div><button class="light" data-h="${i}">Загрузить показания</button></div>`).join(''):'<p class="muted">История пока пуста</p>';$('history').querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{let x=h[+b.dataset.h];db[current].month=x.month;db[current].meters=structuredClone(x.meters);persist();openObject(current)})}
 $('next').onclick=()=>{
